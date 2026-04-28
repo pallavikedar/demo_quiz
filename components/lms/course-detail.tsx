@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Check, Play, Lock, X, Trophy } from 'lucide-react'
+import { ArrowLeft, Check, Play, Lock, X, Trophy, SkipForward } from 'lucide-react'
 
 interface CourseDetailProps {
   courseId: string
@@ -47,7 +47,6 @@ const courseData: Record<string, any> = {
 }
 
 // Time (in seconds) at which each module becomes active
-// Module 0 = 0s, Module 1 = 20s, Module 2 = 150s (2:30)
 const MODULE_TIMESTAMPS = [0, 20, 150]
 
 export default function CourseDetail({
@@ -64,7 +63,9 @@ export default function CourseDetail({
   const [currentModuleIdx, setCurrentModuleIdx] = useState(0)
   const [completedModules, setCompletedModules] = useState<number[]>([])
   const [showPopup, setShowPopup] = useState(false)
+  const [showSkipConfirm, setShowSkipConfirm] = useState(false)
   const [watched, setWatched] = useState(isWatched)
+  const [skipped, setSkipped] = useState(false)
 
   // ─── Time-based module progression ───────────────────────────────────────
   const handleTimeUpdate = () => {
@@ -78,7 +79,6 @@ export default function CourseDetail({
     }
 
     if (newIdx !== currentModuleIdx) {
-      // Mark all previous modules as completed
       setCompletedModules(Array.from({ length: newIdx }, (_, i) => i))
       setCurrentModuleIdx(newIdx)
     }
@@ -88,10 +88,10 @@ export default function CourseDetail({
   const handleVideoEnd = () => {
     setVideoPlaying(false)
     setWatched(true)
+    setSkipped(false)
     setCompletedModules(contentModules.map((_, i) => i))
-    setCurrentModuleIdx(-1) // none active; all done
+    setCurrentModuleIdx(-1)
     onMarkWatched()
-    // Show popup after short delay
     setTimeout(() => setShowPopup(true), 600)
   }
 
@@ -99,6 +99,18 @@ export default function CourseDetail({
   const handlePlayClick = () => {
     setVideoPlaying(true)
     videoRef.current?.play()
+  }
+
+  // ─── Skip video & go directly to quiz ────────────────────────────────────
+  const handleSkipConfirmed = () => {
+    setShowSkipConfirm(false)
+    setSkipped(true)
+    setWatched(true)
+    setCompletedModules(contentModules.map((_, i) => i))
+    setCurrentModuleIdx(-1)
+    onMarkWatched()
+    // Go straight to quiz
+    onStartQuiz()
   }
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -138,6 +150,37 @@ export default function CourseDetail({
         </div>
       </div>
 
+      {/* ── Quick Action Banner ──────────────────────────────────────────── */}
+      {!watched && (
+        <div className="bg-card border border-border rounded-xl p-4 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <p className="font-semibold text-foreground text-sm">How would you like to proceed?</p>
+            <p className="text-muted-foreground text-xs mt-0.5">
+              Watch the full video for the best experience, or skip directly to the quiz.
+            </p>
+          </div>
+          <div className="flex gap-3 flex-shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex items-center gap-2 border-accent text-accent hover:bg-accent/10"
+              onClick={handlePlayClick}
+            >
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              Watch Video
+            </Button>
+            <Button
+              size="sm"
+              className="flex items-center gap-2 bg-accent hover:bg-accent/90 text-accent-foreground"
+              onClick={() => setShowSkipConfirm(true)}
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              Skip to Quiz
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         {/* ── Main Content ────────────────────────────────────────────────── */}
@@ -147,7 +190,7 @@ export default function CourseDetail({
           <div className="bg-card border border-border rounded-lg overflow-hidden mb-8">
             <div className="aspect-video bg-background flex items-center justify-center relative">
 
-              {/* Overlay play button (shown before first play) */}
+              {/* Overlay play button */}
               {!videoPlaying && (
                 <div
                   className="absolute inset-0 z-10 bg-black/40 hover:bg-black/30 transition-colors flex items-center justify-center cursor-pointer"
@@ -157,18 +200,38 @@ export default function CourseDetail({
                     <Play className="w-8 h-8 text-accent-foreground ml-1" fill="currentColor" />
                   </div>
 
-                  {/* Current module label */}
                   <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-sm text-white text-sm font-medium px-3 py-1 rounded-md">
                     {watched ? 'Completed' : contentModules[currentModuleIdx] ?? contentModules[0]}
                   </div>
+
+                  {/* Skip button on video overlay */}
+                  {!watched && (
+                    <button
+                      className="absolute bottom-4 right-4 bg-black/60 backdrop-blur-sm text-white text-xs font-medium px-3 py-1.5 rounded-md flex items-center gap-1.5 hover:bg-black/80 transition-colors"
+                      onClick={(e) => { e.stopPropagation(); setShowSkipConfirm(true) }}
+                    >
+                      <SkipForward className="w-3 h-3" />
+                      Skip to Quiz
+                    </button>
+                  )}
                 </div>
               )}
 
               {/* Live module label while playing */}
               {videoPlaying && !watched && (
-                <div className="absolute bottom-4 left-4 z-10 bg-black/60 backdrop-blur-sm text-white text-sm font-medium px-3 py-1 rounded-md pointer-events-none">
-                  {contentModules[currentModuleIdx] ?? ''}
-                </div>
+                <>
+                  <div className="absolute bottom-4 left-4 z-10 bg-black/60 backdrop-blur-sm text-white text-sm font-medium px-3 py-1 rounded-md pointer-events-none">
+                    {contentModules[currentModuleIdx] ?? ''}
+                  </div>
+                  {/* Skip button while playing */}
+                  <button
+                    className="absolute bottom-4 right-16 z-10 bg-black/60 backdrop-blur-sm text-white text-xs font-medium px-3 py-1.5 rounded-md flex items-center gap-1.5 hover:bg-black/80 transition-colors"
+                    onClick={() => setShowSkipConfirm(true)}
+                  >
+                    <SkipForward className="w-3 h-3" />
+                    Skip to Quiz
+                  </button>
+                </>
               )}
 
               <video
@@ -206,8 +269,14 @@ export default function CourseDetail({
             <div className="bg-accent/10 border border-accent rounded-lg p-6 flex items-center gap-3">
               <Check className="w-6 h-6 text-accent" />
               <div>
-                <p className="font-semibold text-foreground">Video Completed!</p>
-                <p className="text-sm text-muted-foreground">You can now proceed to the quiz assessment</p>
+                <p className="font-semibold text-foreground">
+                  {skipped ? 'Video Skipped' : 'Video Completed!'}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {skipped
+                    ? 'You skipped the video — we recommend watching it for best results.'
+                    : 'You can now proceed to the quiz assessment.'}
+                </p>
               </div>
             </div>
           )}
@@ -238,7 +307,6 @@ export default function CourseDetail({
                         : 'border-border bg-background'
                     }`}
                   >
-                    {/* Badge */}
                     <div
                       className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${
                         state === 'completed'
@@ -256,7 +324,6 @@ export default function CourseDetail({
                         idx + 1
                       )}
                     </div>
-
                     <span
                       className={`text-sm font-medium ${
                         state === 'active'
@@ -279,16 +346,28 @@ export default function CourseDetail({
             <h3 className="font-bold text-foreground mb-3">Assessment</h3>
             <p className="text-sm text-muted-foreground mb-4">
               {watched
-                ? 'You have completed the video. Take the quiz to test your knowledge.'
-                : 'Watch the video to unlock the quiz assessment.'}
+                ? 'Ready to take the quiz assessment.'
+                : 'Watch the video or skip directly to the quiz.'}
             </p>
-            <Button
-              onClick={() => watched ? setShowPopup(true) : undefined}
-              disabled={!watched}
-              className={`w-full ${!watched ? 'opacity-50 cursor-not-allowed' : 'bg-accent hover:bg-accent/90'}`}
-            >
-              {watched ? 'Take Quiz' : 'Video Required'}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={() => watched ? setShowPopup(true) : undefined}
+                disabled={!watched}
+                className={`w-full ${!watched ? 'opacity-50 cursor-not-allowed' : 'bg-accent hover:bg-accent/90'}`}
+              >
+                {watched ? 'Take Quiz' : 'Complete Video First'}
+              </Button>
+              {!watched && (
+                <Button
+                  variant="outline"
+                  className="w-full flex items-center gap-2 border-accent/50 text-accent hover:bg-accent/10"
+                  onClick={() => setShowSkipConfirm(true)}
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                  Skip to Quiz
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* Course Info */}
@@ -298,7 +377,9 @@ export default function CourseDetail({
               <div>
                 <p className="text-muted-foreground mb-1">Status</p>
                 <p className="text-foreground font-medium">
-                  {watched ? 'Completed' : videoPlaying ? 'In Progress' : 'Not Started'}
+                  {watched
+                    ? skipped ? 'Skipped to Quiz' : 'Completed'
+                    : videoPlaying ? 'In Progress' : 'Not Started'}
                 </p>
               </div>
               <div>
@@ -323,7 +404,55 @@ export default function CourseDetail({
         </div>
       </div>
 
-      {/* ── Assessment Popup ──────────────────────────────────────────────── */}
+      {/* ── Skip Confirmation Modal ───────────────────────────────────────── */}
+      {showSkipConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowSkipConfirm(false) }}
+        >
+          <div className="bg-card border border-border rounded-2xl p-8 max-w-sm w-full mx-4 shadow-2xl animate-in zoom-in-95 duration-300">
+
+            <button
+              className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
+              onClick={() => setShowSkipConfirm(false)}
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex justify-center mb-5">
+              <div className="w-16 h-16 rounded-full bg-yellow-500/15 border border-yellow-500/30 flex items-center justify-center">
+                <SkipForward className="w-8 h-8 text-yellow-500" />
+              </div>
+            </div>
+
+            <h2 className="text-xl font-bold text-foreground text-center mb-2">
+              Skip the Video?
+            </h2>
+            <p className="text-muted-foreground text-center text-sm mb-6 leading-relaxed">
+              We recommend watching <span className="text-foreground font-medium">{course.name}</span> before
+              taking the quiz. Skipping may affect your score. Are you sure you want to proceed?
+            </p>
+
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => setShowSkipConfirm(false)}
+              >
+                Watch Video
+              </Button>
+              <Button
+                className="flex-1 bg-accent hover:bg-accent/90"
+                onClick={handleSkipConfirmed}
+              >
+                Skip to Quiz →
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Assessment Popup (after full video watch) ─────────────────────── */}
       {showPopup && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
@@ -331,7 +460,6 @@ export default function CourseDetail({
         >
           <div className="bg-card border border-border rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl animate-in zoom-in-95 duration-300">
 
-            {/* Close */}
             <button
               className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
               onClick={() => setShowPopup(false)}
@@ -339,7 +467,6 @@ export default function CourseDetail({
               <X className="w-5 h-5" />
             </button>
 
-            {/* Icon */}
             <div className="flex justify-center mb-5">
               <div className="w-20 h-20 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center">
                 <Trophy className="w-10 h-10 text-accent" />
@@ -354,7 +481,6 @@ export default function CourseDetail({
               You're now ready to test your knowledge with the assessment quiz.
             </p>
 
-            {/* Stats */}
             <div className="grid grid-cols-2 gap-3 mb-6">
               <div className="bg-background border border-border rounded-xl p-4 text-center">
                 <p className="text-2xl font-bold text-accent">{contentModules.length}</p>
@@ -366,7 +492,6 @@ export default function CourseDetail({
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex gap-3">
               <Button
                 variant="outline"
